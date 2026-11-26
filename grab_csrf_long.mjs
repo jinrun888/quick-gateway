@@ -4,7 +4,8 @@ import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const CHROME = process.env.USERPROFILE + '\\AppData\\Local\\ms-playwright\\chromium-1248\\chrome-win64\\chrome.exe';
+// 跨平台：优先用环境变量，否则交给 playwright 自己解析（版本/平台都不用管）
+const CHROME = process.env.CHROME_PATH || chromium.executablePath();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const idx = Number(process.argv[2]);

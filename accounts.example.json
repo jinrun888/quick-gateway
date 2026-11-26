@@ -1,0 +1,28 @@
+[
+  {
+    "idx": 1,
+    "email": "user@example.com",
+    "pwd": "your-builder-id-password",
+    "accountId": "000000000000",
+    "csrf": "REPLACE_WITH_MBtc",
+    "cookies": [
+      {
+        "name": "aws-ds-access-token",
+        "value": "REPLACE",
+        "domain": ".aws.amazon.com",
+        "path": "/"
+      },
+      {
+        "name": "qs-nonce",
+        "value": "REPLACE",
+        "domain": ".quick.aws.com",
+        "path": "/"
+      }
+    ],
+    "quota": {
+      "availableMins": 600,
+      "provisionedMins": 600
+    },
+    "csrfAt": "2026-01-01T00:00:00Z"
+  }
+]

@@ -48,3 +48,10 @@ desktop.ini
 .env
 .env.*
 config.local.*
+
+# ---- 临时脚本 / 测试产物 ----
+_*.py
+_*.sh
+_stubs/
+_server_test.sh
+

@@ -45,8 +45,9 @@ Remove-Item 'gateway.lock' -Force -ErrorAction SilentlyContinue
 
 $env:PYTHONWARNINGS = 'ignore'
 $env:TOOL_SPEC_ONCE = '0'
-$env:FALLBACK_BASE = 'https://sskiro.vip'
-$env:FALLBACK_KEY = '' # 用环境变量 FALLBACK_KEY 传入
+# 备用上游：不填就不启用（密钥请用环境变量，别写进仓库）
+$env:FALLBACK_BASE = if ($env:FALLBACK_BASE) { $env:FALLBACK_BASE } else { '' }
+# $env:FALLBACK_KEY 由外部环境提供，脚本不设置
 
 if ($NoFallback) {
     $env:FALLBACK_BASE = ''

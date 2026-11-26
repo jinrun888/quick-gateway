@@ -94,6 +94,79 @@ Model   : opus / sonnet / haiku（别名）或 claude-opus-5-5 等全名
 
 ---
 
+## Linux / 服务器部署
+
+网关本体是跨平台的，**但工具链有历史包袱**（我们踩过并已修）。
+
+### 最小部署（只跑网关）
+
+`ash
+# 1. 依赖
+apt-get install -y python3-pip
+pip3 install -r requirements.txt
+
+# 2. 账号池
+cp accounts.example.json accounts.json   # 按 docs/ACCOUNTS.md 填
+
+# 3. 启动
+chmod +x start_gateway.sh
+./start_gateway.sh
+
+# 4. 验证
+curl -s localhost:8820/health
+`
+
+### 凭据自动刷新需要 Node
+
+`ash
+apt-get install -y nodejs npm
+npm i playwright
+npx playwright install chromium
+`
+
+**没装 Node 也能跑网关**，只是 /health 里 
+efresh_available 会是 alse，
+凭据用完后需要手工刷新（在别的机器上刷完再同步 ccounts.json）。
+
+启动时会明确提示：
+
+`
+[refresh] 自动刷新不可用（没装 node）—— 网关照常工作，但凭据用完后需要手工刷新
+`
+
+### 服务器上的注意事项
+
+| 事项 | 说明 |
+|---|---|
+| 端口只监听 127.0.0.1 | 要对外必须自己加反代（nginx/caddy） |
+| 加 --api-keys | 对外暴露时**必须**加，否则谁都能白用你的号 |
+| 单实例锁 | 换成了 os.kill(pid, 0)，Linux 上正常工作 |
+| 凭据文件权限 | chmod 600 accounts.json |
+| 时区 | TZ=Asia/Shanghai 可选，只影响日志 |
+
+### systemd 示例
+
+`ini
+[Unit]
+Description=Quick Gateway
+After=network.target
+
+[Service]
+Type=simple
+User=quick
+WorkingDirectory=/opt/quick-gateway
+Environment=QUICK_ACCOUNTS=/opt/quick-gateway/accounts.json
+Environment=AUTO_REFRESH=1
+ExecStart=/usr/bin/python3 proto_gateway2.py 8820 --conns 2 --api-keys YOUR_KEY
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+`
+
+---
+
 ## 端点
 
 | 方法 | 路径 | 说明 |

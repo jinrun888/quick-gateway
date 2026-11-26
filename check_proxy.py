@@ -12,6 +12,7 @@
 """
 import argparse
 import base64
+import os
 import socket
 import time
 
@@ -20,7 +21,9 @@ import requests
 requests.packages.urllib3.disable_warnings()
 
 DEFAULT_FILE = os.environ.get("PROXY_FILE", "proxy.txt")
-CLASH = "http://127.0.0.1:7897"
+CLASH_HOST = os.environ.get("CLASH_HOST", "127.0.0.1")
+CLASH_PORT = int(os.environ.get("CLASH_PORT", "7897"))
+CLASH = f"http://{CLASH_HOST}:{CLASH_PORT}"
 
 
 def load(path, n):
@@ -40,7 +43,7 @@ def check_auth(line, timeout=20):
     host, port, user, pwd = p[0], p[1], p[2], p[3]
     auth = base64.b64encode(f"{user}:{pwd}".encode()).decode()
     try:
-        s = socket.create_connection(("127.0.0.1", 7897), timeout=timeout)
+        s = socket.create_connection((CLASH_HOST, CLASH_PORT), timeout=timeout)
         s.sendall(f"CONNECT {host}:{port} HTTP/1.1\r\nHost: {host}:{port}\r\n\r\n".encode())
         first = s.recv(200).decode("latin1", "ignore").split("\r\n")[0]
         if "200" not in first:

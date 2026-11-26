@@ -26,9 +26,11 @@ from core.proxy_chain import ProxyChainRelay
 
 requests.packages.urllib3.disable_warnings()
 
-API = "http://127.0.0.1:9097"
+CLASH_HOST = os.environ.get("CLASH_HOST", "127.0.0.1")
+CLASH_API_PORT = os.environ.get("CLASH_API_PORT", "9097")
+API = f"http://{CLASH_HOST}:{CLASH_API_PORT}"
 HEAD = {"Authorization": "Bearer " + os.environ.get("CLASH_SECRET", "")}
-GOOD_NODE = "🇺🇸美国HY1轻量"
+GOOD_NODE = os.environ.get("CLASH_NODE", "")   # 留空 = 不切换节点
 PROXY_POOL = os.environ.get("PROXY_FILE", "proxy.txt")
 
 _lock = threading.Lock()
@@ -37,6 +39,8 @@ _proxy_cursor = [0]
 
 
 def clash_use(name):
+    if not name:
+        return None          # 没配置就不动节点
     try:
         avail = requests.get(f"{API}/proxies/GLOBAL", headers=HEAD, timeout=15).json().get("all", [])
         hit = [n for n in avail if name in n]

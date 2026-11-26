@@ -20,10 +20,18 @@ WORKDIR = r"D:\kiro-shiyong\kiro_stu"
 OUT = "claude_tasks.json"
 
 
+IS_WIN = os.name == "nt"
+# Linux/macOS 上没有 CREATE_NO_WINDOW，用 getattr 兜底
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
 def kill_claude():
     try:
-        subprocess.run(["taskkill", "/IM", "claude.exe", "/F"],
-                       capture_output=True, timeout=15)
+        if IS_WIN:
+            subprocess.run(["taskkill", "/IM", "claude.exe", "/F"],
+                           capture_output=True, timeout=15)
+        else:
+            subprocess.run(["pkill", "-f", "claude"], capture_output=True, timeout=15)
     except Exception:
         pass
 
@@ -41,14 +49,17 @@ def run_one(prompt, timeout=240):
             f.unlink()
 
     # 直接用 Python 写 stdin（UTF-8 字节），不走 cmd 的参数/管道解析
-    cmd = ["cmd", "/c", "claude -p --dangerously-skip-permissions"]
+    if IS_WIN:
+        cmd = ["cmd", "/c", "claude -p --dangerously-skip-permissions"]
+    else:
+        cmd = ["bash", "-lc", "claude -p --dangerously-skip-permissions"]
     t0 = time.time()
     try:
         p = subprocess.Popen(cmd, cwd=WORKDIR,
                              stdin=subprocess.PIPE,
                              stdout=open(of, "w", encoding="utf-8"),
                              stderr=open(ef, "w", encoding="utf-8"),
-                             creationflags=subprocess.CREATE_NO_WINDOW)
+                             creationflags=_NO_WINDOW)
         try:
             p.communicate(prompt.encode("utf-8"), timeout=timeout)
         except subprocess.TimeoutExpired:

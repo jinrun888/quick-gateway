@@ -32,6 +32,7 @@ import time
 import sys
 import atexit
 import io
+import shutil
 import subprocess
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -337,13 +338,28 @@ LOCK_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gateway.lo
 
 
 def _pid_alive(pid):
-    """Windows 下判断 pid 是否还活着"""
+    """判断 pid 是否还活着（跨平台）"""
     try:
-        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"],
-                             capture_output=True, text=True, timeout=10).stdout or ""
-        return str(pid) in out
+        pid = int(pid)
     except Exception:
         return False
+    if os.name == "nt":
+        try:
+            out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"],
+                                 capture_output=True, text=True, timeout=10).stdout or ""
+            return str(pid) in out
+        except Exception:
+            return False
+    # POSIX：信号 0 只做存在性检查
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True          # 进程存在但没权限，算活着
+    except Exception:
+        return False
+    return True
 
 
 def acquire_singleton():
@@ -398,6 +414,19 @@ class Refresher(threading.Thread):
         self.quota_every = max(1, int(quota_every))
         self.cycle = 0
         self.stats = {"runs": 0, "refreshed": 0, "failed": 0, "last": ""}
+        # 服务器上可能没装 node —— 提前探测，避免每轮刷屏
+        self.node_ok = shutil.which("node") is not None
+        self.refresh_script = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "refresh_csrf.mjs")
+        self.script_ok = os.path.exists(self.refresh_script)
+        if not self.node_ok or not self.script_ok:
+            why = []
+            if not self.node_ok:
+                why.append("没装 node")
+            if not self.script_ok:
+                why.append("找不到 refresh_csrf.mjs")
+            print(f"[refresh] 自动刷新不可用（{'、'.join(why)}）"
+                  f"—— 网关照常工作，但凭据用完后需要手工刷新", flush=True)
 
     def _snapshot(self):
         try:
@@ -408,6 +437,9 @@ class Refresher(threading.Thread):
 
     def _run_refresh(self):
         cmd = ["node", "refresh_csrf.mjs", "--stale", str(self.stale_hours)]
+        if not self.node_ok or not self.script_ok:
+            self.stats["failed"] += 1
+            return "refresh-unavailable"
         t0 = time.time()
         try:
             p = subprocess.run(cmd, cwd=os.path.dirname(os.path.abspath(__file__)),
@@ -434,6 +466,9 @@ class Refresher(threading.Thread):
 
     def _run_refresh_ids(self, ids):
         cmd = ["node", "refresh_csrf.mjs", ",".join(str(i) for i in sorted(ids))]
+        if not self.node_ok or not self.script_ok:
+            self.stats["failed"] += 1
+            return "refresh-unavailable"
         t0 = time.time()
         try:
             p = subprocess.run(cmd, cwd=os.path.dirname(os.path.abspath(__file__)),
@@ -453,6 +488,9 @@ class Refresher(threading.Thread):
         while True:
             try:
                 self.cycle += 1
+                if not self.node_ok or not self.script_ok:
+                    time.sleep(self.interval)
+                    continue
                 # ① 失败驱动：只刷真出问题的号
                 failed = self._failed_idxs()
                 print(f"[refresh] 心跳 cycle={self.cycle} 待刷={len(failed)} "
@@ -764,6 +802,9 @@ class H(BaseHTTPRequestHandler):
                 "accounts": len(POOL.accs),
                 "refresh": getattr(POOL, "refresher", None).stats
                 if getattr(POOL, "refresher", None) else None,
+                "refresh_available": bool(getattr(POOL, "refresher", None)
+                                          and getattr(POOL.refresher, "node_ok", False)
+                                          and getattr(POOL.refresher, "script_ok", False)),
             })
         if p.startswith("/v1/models"):
             return self._json(200, {"object": "list", "data": [
