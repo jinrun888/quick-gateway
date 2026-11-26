@@ -546,6 +546,144 @@ python check_proxy.py --file proxy.txt --n 8
 
 ---
 
+## 8. 服务器 / Linux 部署
+
+在 WSL Ubuntu 22 + Python 3.10 上实测：网关核心没问题，但工具链原本是 Windows 专用的。
+
+### 8.1 单实例锁在 Linux 上形同虚设
+
+**现象**：Linux 上起两个网关也不会互相拦截。
+
+**原因**：`_pid_alive()` 用 `tasklist` 判断进程存活，
+Linux 上命令不存在，异常被吞掉返回 `False` → 锁永远拿得到。
+
+**解法**：按平台分支
+
+```python
+if os.name == "nt":
+    out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], ...)
+    return str(pid) in out
+try:
+    os.kill(pid, 0)          # POSIX：只做存在性检查
+except ProcessLookupError:
+    return False
+except PermissionError:
+    return True              # 存在但没权限
+```
+
+### 8.2 `CREATE_NO_WINDOW` 在 Linux 不存在
+
+**现象**：`run_claude_tasks.py` 一跑就
+`AttributeError: module 'subprocess' has no attribute 'CREATE_NO_WINDOW'`
+
+**原因**：这是 Windows 独有的 Popen 标志。
+
+**解法**：
+
+```python
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+...
+creationflags=_NO_WINDOW
+```
+
+`taskkill` 同理，换 `pkill`：
+
+```python
+if os.name == "nt":
+    subprocess.run(["taskkill", "/IM", "claude.exe", "/F"])
+else:
+    subprocess.run(["pkill", "-f", "claude"])
+```
+
+### 8.3 mjs 硬编码 Windows chromium 路径
+
+**现象**：Linux 上刷新凭据直接崩。
+
+**原因**：
+
+```js
+const CHROME = process.env.USERPROFILE
+  + '\\AppData\\Local\\ms-playwright\\chromium-1248\\chrome-win64\\chrome.exe';
+```
+
+- `USERPROFILE` 在 Linux 是 undefined
+- 还硬编码了 `chromium-1248`，Playwright 一升级就失效
+
+**解法**：交给 Playwright 自己解析
+
+```js
+const CHROME = process.env.CHROME_PATH || chromium.executablePath();
+```
+
+平台和版本都不用管。
+
+### 8.4 没装 node 时刷新线程刷屏
+
+**现象**：服务器上只跑网关没装 Node，每 8 分钟报一次 `FileNotFoundError: 'node'`。
+
+**解法**：启动时探测能力，不可用就明确提示一次并跳过
+
+```python
+self.node_ok = shutil.which("node") is not None
+if not self.node_ok:
+    print("[refresh] 自动刷新不可用（没装 node）"
+          "—— 网关照常工作，但凭据用完后需要手工刷新")
+```
+
+`/health` 增加 `refresh_available` 字段，一眼看出能不能自动续。
+
+### 8.5 脱敏时引入的 bug
+
+**现象**：`check_proxy.py` 报 `NameError: name 'os' is not defined`
+
+**原因**：把硬编码路径换成 `os.environ.get(...)` 时忘了加 `import os`。
+
+**教训**：脱敏之后必须**实际跑一遍**，不能只看 diff。
+我们就是因为这个才坚持在 WSL 里真机跑的。
+
+### 8.6 服务器上的最低要求
+
+```bash
+apt-get install -y python3-pip
+pip3 install -r requirements.txt      # requests / urllib3 / cbor2
+
+# 只跑网关，这样够了
+./start_gateway.sh
+```
+
+要自动刷新凭据再加：
+
+```bash
+apt-get install -y nodejs npm
+npm i playwright && npx playwright install chromium
+```
+
+### 8.7 systemd
+
+```ini
+[Service]
+Type=simple
+WorkingDirectory=/opt/quick-gateway
+Environment=QUICK_ACCOUNTS=/opt/quick-gateway/accounts.json
+ExecStart=/usr/bin/python3 proto_gateway2.py 8820 --conns 2 --api-keys YOUR_KEY
+Restart=always
+```
+
+**注意 `--api-keys`**：服务器上必须加，否则同网段谁都能白用。
+
+### 8.8 实测结论
+
+```
+WSL Ubuntu 22 / Python 3.10：
+  ✅ 9 个模块全部导入
+  ✅ 网关启动成功
+  ✅ /health /v1/models /admin/quota 全部 200
+  ✅ 单实例锁正常拦截
+  ✅ node 缺失时优雅降级，refresh_available=false
+```
+
+---
+
 ## 还没解决的问题
 
 欢迎 PR：
