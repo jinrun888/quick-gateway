@@ -1,0 +1,5 @@
+﻿# 住宅代理列表：一行一条，格式 host:port:user:pass
+# 复制本文件为 proxy.txt 后填入真实内容（proxy.txt 已被 .gitignore 排除）
+#
+# 示例（假数据）：
+# us.1024proxy.io:3000:your_account-region-US-sid-AbCd1234-t-30:your_password

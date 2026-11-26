@@ -1,0 +1,50 @@
+﻿# ---- 凭据与账号（绝对不能提交）----
+accounts.json
+accounts_*.json
+qr_*.json
+qauth.json
+*.lock
+
+# ---- 浏览器 profile（含完整登录态）----
+qprofiles/
+ms-playwright/
+.chrome/
+
+# ---- 邮箱池 / 代理 / 卡密 ----
+pool*.json
+cdk_pool*.json
+proxy.txt
+*.cdk
+卡密*.txt
+
+# ---- 日志与运行产物 ----
+*.log
+_pgw2.*
+_sign*.log
+signup_*.json
+claude_tasks.json
+_req_dump_*.json
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# ---- Node ----
+node_modules/
+package-lock.json
+bun.lockb
+
+# ---- 编辑器 / 系统 ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- 本地覆盖 ----
+.env
+.env.*
+config.local.*
